@@ -229,6 +229,7 @@ extension WindowGroup: GTKWindowRenderable {
         gtkSetupMenuBarIfNeeded(winPtr: winWidget, contentWidget: rootWidget, windowID: Int(bitPattern: winPtr))
         gtkAttachKeyboardShortcutController(to: winWidget)
         gtkAttachWindowActivationHandler(to: winWidget)
+        gtkAttachPointerTracking(to: winWidget)
         gtk_window_present(winPtr)
         gtkScheduleCaptureIfRequested(winPtr)
     }
@@ -745,6 +746,7 @@ extension Window: GTKWindowRenderable {
         gtkSetupMenuBarIfNeeded(winPtr: winWidget, contentWidget: rootWidget, windowID: Int(bitPattern: winPtr))
         gtkAttachKeyboardShortcutController(to: winWidget)
         gtkAttachWindowActivationHandler(to: winWidget)
+        gtkAttachPointerTracking(to: winWidget)
         gtk_window_present(winPtr)
         gtkScheduleCaptureIfRequested(winPtr)
 

@@ -24,6 +24,14 @@ public enum GTK4DescriptorKind: Equatable {
     case searchable
     case font
     case text
+    /// An opaque native/custom widget whose internal state the narrow path does
+    /// not model (a self-redrawing canvas, a code editor, …). It carries an
+    /// `AnyHashable` state signature so the diff can tell whether it changed: an
+    /// unchanged signature `.reuse`s (it is fully described, NOT an empty
+    /// `.composite`), a changed one forces a full rebuild. This keeps such a
+    /// widget from poisoning its host's narrow path while staying correct on a
+    /// real state change.
+    case opaqueLeaf
     case color
     case frame
     case foregroundColor
@@ -88,6 +96,14 @@ public struct GTK4AnimatedDescriptor: Equatable {
 
 public struct GTK4TextDescriptor: Equatable {
     public let content: String
+}
+
+/// State signature of an opaque native/custom widget (see `.opaqueLeaf`). Two
+/// describe as equal iff their signatures are equal, so an unchanged widget
+/// reuses and a changed one forces a rebuild. `AnyHashable` is `Equatable`, so
+/// this is too.
+public struct GTK4OpaqueLeafDescriptor: Equatable {
+    public let signature: AnyHashable
 }
 
 public struct GTK4ColorDescriptor: Equatable {
@@ -292,6 +308,7 @@ public enum GTK4DescriptorProps: Equatable {
     case rotation(GTK4RotationDescriptor)
     case scale(GTK4ScaleDescriptor)
     case text(GTK4TextDescriptor)
+    case opaqueLeaf(GTK4OpaqueLeafDescriptor)
     case color(GTK4ColorDescriptor)
     case frame(GTK4FrameDescriptor)
     case foregroundColor(GTK4ColorDescriptor)
@@ -353,7 +370,7 @@ public struct GTK4DescriptorNode: Equatable {
 /// properties (ScrollView's axes); `gtkDescribeView` exempts plain child lists.
 private func gtkKindIsFullyDescribed(_ kind: GTK4DescriptorKind) -> Bool {
     switch kind {
-    case .text, .color, .spacer, .divider, .hStack, .vStack, .zStack, .padding,
+    case .text, .opaqueLeaf, .color, .spacer, .divider, .hStack, .vStack, .zStack, .padding,
          .frame, .background, .border, .font, .foregroundColor, .opacity,
          .offset, .scale, .rotation, .disabled, .widgetProperty:
         return true
@@ -631,6 +648,17 @@ public func gtkDescribeCapturingCanvasPayloads(
 }
 
 /// Build a GTK4-local descriptor tree without creating widgets.
+/// An opaque native/custom-widget view whose internal state the narrow path
+/// cannot update in place (a self-redrawing canvas, a GtkSourceView editor, …).
+/// Conforming makes it describe as a `.opaqueLeaf` carrying `gtkStateSignature`
+/// instead of an empty `.composite`, so it no longer poisons its host's narrow
+/// path — an unchanged signature reuses; a changed one forces a full rebuild.
+/// The signature MUST include every bound value that affects what the widget
+/// shows, or a programmatic change goes stale.
+public protocol GTKOpaqueLeaf {
+    var gtkStateSignature: AnyHashable { get }
+}
+
 public func gtkDescribeView<V: View>(_ view: V) -> GTK4DescriptorNode {
     // A modifier over list content describes as its modified elements, as
     // it renders (#5): a plain list of them, before the modifier's own
@@ -646,6 +674,16 @@ public func gtkDescribeView<V: View>(_ view: V) -> GTK4DescriptorNode {
     }
     if let describable = view as? GTKDescribable {
         return describable.gtkDescribeNode()
+    }
+    // Opaque native/custom leaf: describe as `.opaqueLeaf` carrying its state
+    // signature (not an empty `.composite`), so it doesn't poison the host's
+    // narrow path but still forces a rebuild when its signature changes.
+    if let leaf = view as? GTKOpaqueLeaf {
+        return GTK4DescriptorNode(
+            kind: .opaqueLeaf,
+            typeName: String(describing: type(of: view)),
+            props: .opaqueLeaf(GTK4OpaqueLeafDescriptor(signature: leaf.gtkStateSignature))
+        )
     }
     if view is MultiChildView {
         var node = GTK4DescriptorNode(
@@ -875,6 +913,7 @@ private func gtkUpdateIntent(old: GTK4DescriptorNode,
         return oldSlider.range == newSlider.range && oldSlider.step == newSlider.step
             ? .sliderValue : .sliderConfiguration
     case .text:          return .textContent
+    case .opaqueLeaf:    return .none  // any state-signature change → full rebuild
     case .vStack:        return .vStackLayout
     case .zStack:        return .zStackLayout
     case .animated:      return .animatedTiming
