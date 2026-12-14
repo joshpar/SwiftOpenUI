@@ -95,8 +95,12 @@ extension CodeEditor: GTKRenderable {
             g_signal_connect_data(
                 gpointer(bufferRaw),
                 "mark-set",
-                unsafeBitCast({ (bufferPtr: gpointer?, _: gpointer?, _: gpointer?, userData: gpointer?) in
+                unsafeBitCast({ (bufferPtr: gpointer?, _: gpointer?, markPtr: gpointer?, userData: gpointer?) in
                     guard let userData, let bufferPtr else { return }
+                    // "mark-set" fires for every mark (named, programmatic, …); only
+                    // recompute the selection when the insert or selection-bound mark
+                    // moved — the marks that actually define the selection.
+                    guard gtk_swift_source_buffer_mark_is_selection(bufferPtr, markPtr) != 0 else { return }
                     let box = Unmanaged<StringClosureBox>.fromOpaque(userData).takeUnretainedValue()
                     guard let cStr: UnsafeMutablePointer<CChar> = gtk_swift_source_buffer_get_selected_text(bufferPtr) else { return }
                     let result: String = String(cString: cStr)

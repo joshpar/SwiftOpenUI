@@ -73,6 +73,21 @@ gtk_swift_source_buffer_get_selected_text(void *buffer) {
     return gtk_text_buffer_get_text(b, &start, &end, FALSE);
 }
 
+// TRUE when `mark` is the buffer's insert or selection-bound mark — i.e. the
+// "mark-set" firing reflects a caret/selection change, not some other named or
+// programmatic mark. Lets the selection mirror skip recomputation for marks that
+// cannot change the selection.
+static inline gboolean
+gtk_swift_source_buffer_mark_is_selection(void *buffer, void *mark) {
+    if (mark == NULL) {
+        return FALSE;
+    }
+    GtkTextBuffer *b = (GtkTextBuffer *)buffer;
+    GtkTextMark *m = (GtkTextMark *)mark;
+    return (m == gtk_text_buffer_get_insert(b) ||
+            m == gtk_text_buffer_get_selection_bound(b)) ? TRUE : FALSE;
+}
+
 // Cursor position as 0-based (line, column-in-characters).
 static inline void
 gtk_swift_source_buffer_get_cursor_line_col(void *buffer, int *line, int *col) {
