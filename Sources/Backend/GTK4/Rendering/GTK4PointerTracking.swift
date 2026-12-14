@@ -28,6 +28,13 @@ public enum GTK4PointerTracking {
     /// controllers at creation and forwards to whatever is installed here, so
     /// installing before or after `run(_:)` both work.
     ///
+    /// - Important: Call on the GTK main thread (the thread running the GLib main
+    ///   loop) — the same thread the motion/click callbacks read `onMove` /
+    ///   `onButton` from. The handlers are stored without synchronisation, so an
+    ///   off-thread `install` concurrent with a callback is a data race. In
+    ///   practice the one consumer installs the sink at app startup on the main
+    ///   thread before any window exists, which satisfies this.
+    ///
     /// - Parameters:
     ///   - onMove: Called with normalized `(x, y)` on pointer motion.
     ///   - onButton: Called with the primary-button state on press/release.

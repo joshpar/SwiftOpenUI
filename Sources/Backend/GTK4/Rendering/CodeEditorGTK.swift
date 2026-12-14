@@ -32,6 +32,27 @@ extension CodeEditor: GTKRenderable {
             gtk_swift_source_buffer_set_style_scheme(bufferRaw, id)
         }
 
+        // Per-widget liveness token: the view's `destroy` signal flips it off so
+        // the async completion task and the controller's imperative `setText`
+        // both stop touching this buffer/view the moment GTK frees it.
+        let live: CodeEditorLiveToken = CodeEditorLiveToken()
+        let destroyBox: UnsafeMutableRawPointer = Unmanaged.passRetained(ClosureBox { [live] in
+            live.alive = false
+        }).toOpaque()
+        g_signal_connect_data(
+            gpointer(viewRaw),
+            "destroy",
+            unsafeBitCast({ (_: gpointer?, ud: gpointer?) in
+                guard let ud else { return }
+                Unmanaged<ClosureBox>.fromOpaque(ud).takeUnretainedValue().closure()
+            } as @convention(c) (gpointer?, gpointer?) -> Void, to: GCallback.self),
+            destroyBox,
+            { (data: gpointer?, _: UnsafeMutablePointer<GClosure>?) in
+                if let data { Unmanaged<ClosureBox>.fromOpaque(data).release() }
+            },
+            GConnectFlags(rawValue: 0)
+        )
+
         let current: String = text.wrappedValue
         if !current.isEmpty {
             current.withCString { (c: UnsafePointer<CChar>) in
@@ -94,7 +115,10 @@ extension CodeEditor: GTKRenderable {
         // buffer. The buffer's "changed" signal above then flows the new text
         // back out through the `text` binding, so the host's state stays in sync.
         if let controller: CodeEditorController = controller {
-            controller._applyText = { (newText: String) in
+            controller._applyText = { [live] (newText: String) in
+                // The controller is host-owned and can outlive this widget; never
+                // write a buffer GTK has already freed.
+                guard live.alive else { return }
                 newText.withCString { (c: UnsafePointer<CChar>) in
                     gtk_swift_source_buffer_set_text(bufferRaw, c, Int32(newText.utf8.count))
                 }
@@ -104,12 +128,12 @@ extension CodeEditor: GTKRenderable {
         // Ctrl+Space completion, when a provider was supplied.
         if let provider = completionProvider {
             let completion: CodeEditorCompletionController = CodeEditorCompletionController(
-                viewRaw: viewRaw, bufferRaw: bufferRaw, provider: provider
+                viewRaw: viewRaw, bufferRaw: bufferRaw, live: live, provider: provider
             )
             gtkAttachCodeEditorCompletion(view: viewRaw, controller: completion)
         }
 
-        let scrolled = gtk_scrolled_window_new()!
+        guard let scrolled = gtk_scrolled_window_new() else { return opaqueFromWidget(view) }
         gtk_scrolled_window_set_policy(OpaquePointer(scrolled), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC)
         gtk_scrolled_window_set_child(OpaquePointer(scrolled), view)
         gtk_widget_set_vexpand(scrolled, 1)

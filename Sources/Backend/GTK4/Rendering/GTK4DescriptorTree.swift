@@ -647,7 +647,6 @@ public func gtkDescribeCapturingCanvasPayloads(
     return (descriptor, collector.payloads)
 }
 
-/// Build a GTK4-local descriptor tree without creating widgets.
 /// An opaque native/custom-widget view whose internal state the narrow path
 /// cannot update in place (a self-redrawing canvas, a GtkSourceView editor, …).
 /// Conforming makes it describe as a `.opaqueLeaf` carrying `gtkStateSignature`
@@ -659,6 +658,7 @@ public protocol GTKOpaqueLeaf {
     var gtkStateSignature: AnyHashable { get }
 }
 
+/// Build a GTK4-local descriptor tree without creating widgets.
 public func gtkDescribeView<V: View>(_ view: V) -> GTK4DescriptorNode {
     // A modifier over list content describes as its modified elements, as
     // it renders (#5): a plain list of them, before the modifier's own

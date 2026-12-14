@@ -50,7 +50,9 @@ extension LiveCanvas: GTKOpaqueLeaf {
 
 extension LiveCanvas: GTKRenderable {
     public func gtkCreateWidget() -> OpaquePointer {
-        let area: UnsafeMutablePointer<GtkWidget> = gtk_drawing_area_new()!
+        guard let area: UnsafeMutablePointer<GtkWidget> = gtk_drawing_area_new() else {
+            return opaqueFromWidget(gtk_label_new(nil))
+        }
         gtk_widget_set_hexpand(area, 1)
         gtk_widget_set_vexpand(area, 1)
 
